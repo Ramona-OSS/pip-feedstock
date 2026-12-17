@@ -1,0 +1,134 @@
+Turn build isolation off by default
+
+conda environments already hold the build dependencies, installed and pinned
+by conda. With isolation on, pip ignores them and downloads its own copies
+from PyPI. That hides missing dependencies, and can build against different
+versions than the ones the package will run with. We want builds to use the
+environment that is already there.
+
+pip keeps isolation as the default on purpose, following PEP 517: "A build
+frontend SHOULD, by default, create an isolated environment for each build".
+So we don't expect upstream to take this change, and carry it here.
+
+Upstream discussions:
+- https://github.com/pypa/pip/issues/5033
+  conda and other distributions explain why isolation breaks their builds. A
+  pip maintainer is "not keen on users being able to disable build isolation".
+  It ends with the opt-in --no-build-isolation flag
+  (https://github.com/pypa/pip/pull/5053).
+- https://github.com/pypa/pip/issues/9314
+  With isolation off, installing the build dependencies is up to the user.
+- https://github.com/pypa/pip/issues/9175
+  Isolated builds become the default for all source packages.
+- https://github.com/pypa/pip/issues/5735
+  PIP_NO_BUILD_ISOLATION reads backwards. Maintainers are open to a
+  PIP_BUILD_ISOLATION variable.
+
+This patch makes --no-build-isolation the default, and adds --build-isolation
+(and so PIP_BUILD_ISOLATION) to turn isolation back on. The nested pip that
+installs build dependencies gets --build-isolation, so that everything under
+an isolated build stays isolated.
+
+diff --git a/src/pip/_internal/build_env/installer.py b/src/pip/_internal/build_env/installer.py
+index 790ad5f..4693a86 100644
+--- a/src/pip/_internal/build_env/installer.py
++++ b/src/pip/_internal/build_env/installer.py
+@@ -67,6 +67,9 @@ class SubprocessBuildEnvironmentInstaller:
+             "--no-user",
+             "--no-warn-script-location",
+             "--disable-pip-version-check",
++            # Isolation is off by default, but builds nested in an isolated
++            # build must be isolated too.
++            "--build-isolation",
+             # As the build environment is ephemeral, it's wasteful to
+             # pre-compile everything, especially as not every Python
+             # module will be used/compiled in most cases.
+diff --git a/src/pip/_internal/cli/cmdoptions.py b/src/pip/_internal/cli/cmdoptions.py
+index fe60387..e62e05c 100644
+--- a/src/pip/_internal/cli/cmdoptions.py
++++ b/src/pip/_internal/cli/cmdoptions.py
+@@ -1098,10 +1098,20 @@ no_build_isolation: Callable[..., Option] = partial(
+     "--no-build-isolation",
+     dest="build_isolation",
+     action="store_false",
+-    default=True,
++    default=False,
+     help="Disable isolation when building a modern source distribution. "
+     "Build dependencies specified by PEP 518 must be already installed "
+-    "if this option is used.",
++    "if this option is used. This is the default in this build of pip.",
++)
++
++build_isolation: Callable[..., Option] = partial(
++    Option,
++    "--build-isolation",
++    dest="build_isolation",
++    action="store_true",
++    default=False,
++    help="Build modern source distributions in an isolated environment, "
++    "installing the build dependencies specified by PEP 518 into it.",
+ )
+ 
+ check_build_deps: Callable[..., Option] = partial(
+diff --git a/src/pip/_internal/cli/req_command.py b/src/pip/_internal/cli/req_command.py
+index 4ed2332..cbaecd3 100644
+--- a/src/pip/_internal/cli/req_command.py
++++ b/src/pip/_internal/cli/req_command.py
+@@ -209,7 +209,8 @@ class RequirementCommand(IndexGroupCommand):
+ 
+         if not options.build_isolation:
+             raise CommandError(
+-                "--build-constraint cannot be used with --no-build-isolation."
++                "--build-constraint cannot be used with --no-build-isolation. "
++                "Pass --build-isolation to build in an isolated environment."
+             )
+ 
+         session = self.get_default_session(options)
+diff --git a/src/pip/_internal/commands/download.py b/src/pip/_internal/commands/download.py
+index 8d5f2f8..3395222 100644
+--- a/src/pip/_internal/commands/download.py
++++ b/src/pip/_internal/commands/download.py
+@@ -45,6 +45,7 @@ class DownloadCommand(RequirementCommand):
+         self.cmd_opts.add_option(cmdoptions.no_require_hashes())
+         self.cmd_opts.add_option(cmdoptions.progress_bar())
+         self.cmd_opts.add_option(cmdoptions.no_build_isolation())
++        self.cmd_opts.add_option(cmdoptions.build_isolation())
+         self.cmd_opts.add_option(cmdoptions.use_pep517())
+         self.cmd_opts.add_option(cmdoptions.check_build_deps())
+         self.cmd_opts.add_option(cmdoptions.ignore_requires_python())
+diff --git a/src/pip/_internal/commands/install.py b/src/pip/_internal/commands/install.py
+index d37e42a..bfd94aa 100644
+--- a/src/pip/_internal/commands/install.py
++++ b/src/pip/_internal/commands/install.py
+@@ -464,6 +464,7 @@ class InstallCommand(RequirementCommand):
+ 
+         self.cmd_opts.add_option(cmdoptions.ignore_requires_python())
+         self.cmd_opts.add_option(cmdoptions.no_build_isolation())
++        self.cmd_opts.add_option(cmdoptions.build_isolation())
+         self.cmd_opts.add_option(cmdoptions.use_pep517())
+         self.cmd_opts.add_option(cmdoptions.check_build_deps())
+         self.cmd_opts.add_option(cmdoptions.override_externally_managed())
+diff --git a/src/pip/_internal/commands/lock.py b/src/pip/_internal/commands/lock.py
+index b541eeb..7794a08 100644
+--- a/src/pip/_internal/commands/lock.py
++++ b/src/pip/_internal/commands/lock.py
+@@ -70,6 +70,7 @@ class LockCommand(RequirementCommand):
+ 
+         self.cmd_opts.add_option(cmdoptions.ignore_requires_python())
+         self.cmd_opts.add_option(cmdoptions.no_build_isolation())
++        self.cmd_opts.add_option(cmdoptions.build_isolation())
+         self.cmd_opts.add_option(cmdoptions.use_pep517())
+         self.cmd_opts.add_option(cmdoptions.check_build_deps())
+ 
+diff --git a/src/pip/_internal/commands/wheel.py b/src/pip/_internal/commands/wheel.py
+index ed4e531..f0f0cc8 100644
+--- a/src/pip/_internal/commands/wheel.py
++++ b/src/pip/_internal/commands/wheel.py
+@@ -52,6 +52,7 @@ class WheelCommand(RequirementCommand):
+             ),
+         )
+         self.cmd_opts.add_option(cmdoptions.no_build_isolation())
++        self.cmd_opts.add_option(cmdoptions.build_isolation())
+         self.cmd_opts.add_option(cmdoptions.use_pep517())
+         self.cmd_opts.add_option(cmdoptions.check_build_deps())
+         self.cmd_opts.add_option(cmdoptions.constraints())

@@ -1,9 +1,10 @@
-provider: {linux_aarch64: azure, linux_ppc64le: azure, win: azure}
-conda_forge_output_validation: true
-bot:
-  automerge: true
+provider:
+  linux_64: github_actions
+conda_forge_output_validation: false
+upload_on_branch: main
 github:
   branch_name: main
   tooling_branch_name: main
+  user_or_org: ramona-oss
 conda_build:
   pkg_format: '2'

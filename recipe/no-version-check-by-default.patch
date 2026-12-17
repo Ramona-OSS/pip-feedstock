@@ -1,0 +1,28 @@
+Skip the pip version check by default
+
+The check tells people to upgrade pip with pip. In a conda environment pip
+is a conda package, so that advice would overwrite conda's copy.
+
+PIP_DISABLE_PIP_VERSION_CHECK=0 turns the check back on.
+
+This is a deliberate change from upstream, not a backport. See
+https://github.com/pypa/pip/issues/8458 and the same proposal for conda-forge:
+https://github.com/conda-forge/pip-feedstock/pull/83
+
+diff --git a/src/pip/_internal/cli/cmdoptions.py b/src/pip/_internal/cli/cmdoptions.py
+index e62e05c..e95c00b 100644
+--- a/src/pip/_internal/cli/cmdoptions.py
++++ b/src/pip/_internal/cli/cmdoptions.py
+@@ -1197,9 +1197,10 @@ disable_pip_version_check: Callable[..., Option] = partial(
+     "--disable-pip-version-check",
+     dest="disable_pip_version_check",
+     action="store_true",
+-    default=False,
++    default=True,
+     help="Don't periodically check PyPI to determine whether a new version "
+-    "of pip is available for download. Implied with --no-index.",
++    "of pip is available for download. Implied with --no-index. This is the "
++    "default in this build of pip.",
+ )
+ 
+ root_user_action: Callable[..., Option] = partial(
