@@ -10,7 +10,10 @@ source:
   patches:
     # use the CA bundle from conda-forge's ca-certificates instead of the vendored one
     - use-conda-ca-certificates.patch
-    # Ramona Optics: --no-build-isolation is the default, --build-isolation turns it back on
+    # Ramona Optics: build with the dependencies in the conda environment, instead of
+    # downloading other copies from PyPI. Upstream keeps build isolation as the default on
+    # purpose (https://github.com/pypa/pip/issues/5033, more links in the patch).
+    # --build-isolation turns it back on.
     - no-build-isolation-by-default.patch
     # Ramona Optics: don't look for new pip versions on PyPI
     - no-version-check-by-default.patch

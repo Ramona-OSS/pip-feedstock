@@ -3,5 +3,7 @@ with_setuptools_wheel:
   - false
 channel_targets:
   - ramonaoptics main
+# Not ramonaoptics: our python builds there would hide conda-forge's, and pip has to
+# be built and tested with Python versions that we don't build.
 channel_sources:
-  - ramonaoptics,conda-forge
+  - conda-forge

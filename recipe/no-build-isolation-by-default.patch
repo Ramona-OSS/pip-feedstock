@@ -1,15 +1,33 @@
 Turn build isolation off by default
 
-In a conda environment, build dependencies are expected to come from conda.
-With isolation on, pip downloads its own copies from PyPI and can build
-against different versions than the ones installed.
+conda environments already hold the build dependencies, installed and pinned
+by conda. With isolation on, pip ignores them and downloads its own copies
+from PyPI. That hides missing dependencies, and can build against different
+versions than the ones the package will run with. We want builds to use the
+environment that is already there.
 
-Make --no-build-isolation the default, and add --build-isolation to turn
-isolation back on. Pass it to the nested pip that installs build
-dependencies, so that everything under an isolated build stays isolated.
+pip keeps isolation as the default on purpose, following PEP 517: "A build
+frontend SHOULD, by default, create an isolated environment for each build".
+So we don't expect upstream to take this change, and carry it here.
 
-This is a deliberate change from upstream, not a backport. Related upstream
-discussion of the option: https://github.com/pypa/pip/issues/5735
+Upstream discussions:
+- https://github.com/pypa/pip/issues/5033
+  conda and other distributions explain why isolation breaks their builds. A
+  pip maintainer is "not keen on users being able to disable build isolation".
+  It ends with the opt-in --no-build-isolation flag
+  (https://github.com/pypa/pip/pull/5053).
+- https://github.com/pypa/pip/issues/9314
+  With isolation off, installing the build dependencies is up to the user.
+- https://github.com/pypa/pip/issues/9175
+  Isolated builds become the default for all source packages.
+- https://github.com/pypa/pip/issues/5735
+  PIP_NO_BUILD_ISOLATION reads backwards. Maintainers are open to a
+  PIP_BUILD_ISOLATION variable.
+
+This patch makes --no-build-isolation the default, and adds --build-isolation
+(and so PIP_BUILD_ISOLATION) to turn isolation back on. The nested pip that
+installs build dependencies gets --build-isolation, so that everything under
+an isolated build stays isolated.
 
 diff --git a/src/pip/_internal/build_env/installer.py b/src/pip/_internal/build_env/installer.py
 index 790ad5f..4693a86 100644

@@ -1,7 +1,7 @@
 DOCKER_PLATFORM:
 - linux/amd64
 channel_sources:
-- ramonaoptics,conda-forge
+- conda-forge
 channel_targets:
 - ramonaoptics main
 docker_image:
