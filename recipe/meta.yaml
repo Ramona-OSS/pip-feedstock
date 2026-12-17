@@ -10,10 +10,14 @@ source:
   patches:
     # use the CA bundle from conda-forge's ca-certificates instead of the vendored one
     - use-conda-ca-certificates.patch
+    # Ramona Optics: --no-build-isolation is the default, --build-isolation turns it back on
+    - no-build-isolation-by-default.patch
+    # Ramona Optics: don't look for new pip versions on PyPI
+    - no-version-check-by-default.patch
 
 build:
   noarch: python
-  number: 0
+  number: 1
   disable_pip: true
   entry_points:
     - pip = pip._internal.cli.main:main
